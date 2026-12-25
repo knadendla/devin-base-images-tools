@@ -1,34 +1,39 @@
 # Development and testing images
 
-Seven independent images: six tools images built from Red Hat UBI 9 and one
-testing image based on the official Playwright Ubuntu 24.04 image. Build each once,
+Seven independent images, all built from the minimized Ubuntu 24.04 base, each
+under 500 MB uncompressed (target 250 MB). Each image holds one version of its tools. Build each once,
 then reuse it across projects or transfer it for offline use. Image startup runs
 Bash, not a tool installer. The images share base layers, but no language image
 inherits another language image.
 
 | Build target | Default image | Installed tools |
 | --- | --- | --- |
-| `java` | `ghcr.io/knadendla/devin-base-images-tools/java:ubi9-2026-12-25` | OpenJDK 17/21/25; Oracle GraalVM 21/25; Maven 3.9.1 and latest 3.9; Gradle 8.14.3/9.9.4 |
-| `python` | `ghcr.io/knadendla/devin-base-images-tools/python:ubi9-2026-12-25` | Python 3.13/3.14/3.15 |
-| `node` | `ghcr.io/knadendla/devin-base-images-tools/node:ubi9-2026-12-25` | Node.js 20/22/26 with npm; Corepack 0.34.7; cached Yarn 4.11.0 |
-| `go` | `ghcr.io/knadendla/devin-base-images-tools/go:ubi9-2026-12-25` | Go 1.25/1.27.5 |
+| `java` | `ghcr.io/knadendla/devin-base-images-tools/java:ubi9-2026-12-25` | OpenJDK 21 (no jmods/src.zip); Maven 3.9.1 |
+| `python` | `ghcr.io/knadendla/devin-base-images-tools/python:ubi9-2026-12-25` | Python 3.13 |
+| `node` | `ghcr.io/knadendla/devin-base-images-tools/node:ubi9-2026-12-25` | Node.js 22 with npm; Corepack 0.34.7; cached Yarn 4.11.0 |
+| `go` | `ghcr.io/knadendla/devin-base-images-tools/go:ubi9-2026-12-25` | Go 1.25; gcc for cgo |
 | `dotnet` | `ghcr.io/knadendla/devin-base-images-tools/dotnet:ubi9-2026-12-25` | .NET SDK 11.0.101 |
 | `platform` | `ghcr.io/knadendla/devin-base-images-tools/platform:ubi9-2026-12-25` | AWS CLI 2; Terraform 1.14; Helm 3.19; kubectl 1.34; jq 1.8.1 |
-| `testing` | `ghcr.io/knadendla/devin-base-images-tools/testing:playwright-1.65.2-noble` | Playwright 1.65.2; Chromium/Firefox/WebKit; HTTP API tests; Node.js 22; npm/Yarn; curl/jq |
+| `testing` | `ghcr.io/knadendla/devin-base-images-tools/testing:playwright-1.65.2-noble` | Playwright 1.65.2; Chromium headless shell; HTTP API tests; Node.js 22; npm/Yarn; curl/jq |
 
-Every image includes mise, Git and Python 3.12 for the verifier. Java,
-Python, Node.js and Go also share a compiler layer; .NET and platform clients do not.
-The testing image uses Playwright's Ubuntu browser dependencies instead of that layer.
-Multiple SDK versions still take space within their respective image. Measure
-the completed images before deciding whether to remove older versions.
+Every image includes Python 3.12 for the verifier. mise installs tools in a builder
+stage only; images ship `.devin/mise-runtime.sh` as `mise`, which runs
+`mise exec tool@version -- command` for preinstalled versions and never installs.
+curl, xz and unzip stay in the builder. The testing image drops Mesa/LLVM, CJK/emoji
+fonts and libxml2/ICU after `playwright install --with-deps`; Chromium does not use them. Only the Go image
+has a C compiler (gcc, for cgo such as go-sqlite3). Git is not included; Go builds set
+`GOFLAGS=-buildvcs=false`. Install leftovers (downloads, caches, JDK jmods and
+sources, Node headers, Go tests) are removed in the same layer. Adding a version
+or tool costs size: check `docker image inspect --format '{{.Size}}'` against the budget.
 
 ## Files
 
 ```text
-Dockerfile                         six UBI 9 targets plus the Ubuntu testing target
+Dockerfile                         seven Ubuntu 24.04 targets
 docker-bake.hcl                    image names, tags, architecture and build groups
 .dockerignore                     only build inputs enter the build context
 .devin/
+  organization.yaml               shared developer-tools command; projects select images
   global.yaml                     manual blueprint loading all seven images
   java.yaml                       manual Java blueprint template
   python.yaml                     manual Python blueprint template
@@ -134,17 +139,18 @@ docker image ls --filter 'reference=ghcr.io/knadendla/devin-base-images-tools/*'
 docker system df -v
 ```
 
-UBI images run as non-root UID 1000; testing runs as the official image's `pwuser`.
+Tool images run as non-root UID 1000 `developer`; testing runs as UID 1000 `pwuser`.
 Bind-mounted projects must permit the selected image's user to write build outputs.
 Do not mount over `/home/developer` or `/home/pwuser`, which contain the
-preinstalled tools. Gradle 8.14.3 must select Java 21 instead of Java 25.
+preinstalled tools.
 
 ## Browser and API testing profile
 
 The testing profile pins Playwright 1.65.2 to match `demo-verification-suite`.
-Its official Ubuntu base already contains Chromium, Firefox, WebKit, ffmpeg and
-browser system dependencies. The package and browser versions must match; change
-the base tag, testing manifest and image tag together when upgrading.
+It installs only Chromium's headless shell and its system libraries with
+`playwright install --with-deps --only-shell chromium`, the browser the env-tests use.
+Node.js is on PATH at `/opt/devin-tools/testing/node/bin`, so `npm ci` and `npx playwright`
+work without mise. Change the testing manifest and image tag together when upgrading.
 See [Playwright Docker support](https://playwright.dev/docs/docker).
 
 ```bash
@@ -154,7 +160,7 @@ docker run --rm --init --shm-size=1g --network none \
   python3.12 /opt/devin-tools/verify_tools.py /opt/devin-tools/testing/mise.toml
 ```
 
-That check launches all three browsers, verifies a page interaction, and uses
+That check launches Chromium, verifies a page interaction, and uses
 Playwright's API client against a temporary loopback HTTP server. It needs no
 external service or internet. Browsers are preinstalled; there is no browser
 download at container startup.
@@ -209,6 +215,36 @@ the project needs. With no connected builder or supplied image archive, missing
 tools cannot be downloaded in a fully offline environment.
 
 ## Choose a Devin blueprint template
+
+For project-specific image selection, paste `.devin/organization.yaml` into
+**Settings > Environment > Blueprints > Organization blueprint**. Merge with
+existing organization configuration. This installs the shared `developer-tools`
+command and reports Docker availability and storage; it does not pull any images.
+Docker Engine must already be available on the Devin host.
+
+Each application's `.devin/blueprint.yaml` then loads and verifies only its
+required images and runs project dependency/build/test commands through the
+inherited runner. The organization setup runs before repository setup; no
+`includes` entry imports the organization blueprint. For example:
+
+```bash
+developer-tools java src/cart java@openjdk-21 maven@3.9.1 -- mvn test
+developer-tools node src/checkout node@22 -- yarn build
+developer-tools --docker go src/catalog go@1.25 -- go test -v ./test/...
+```
+
+Run from inside the application Git checkout; directory arguments are relative
+to its root. Image overrides use the same `DEVIN_<GROUP>_IMAGE` variables as the
+templates. The runner requires an image already loaded by project or organization
+setup and selects installed tool versions without automatic installation. It
+preserves caller ownership and caches under `~/.cache/developer-tools/<group>/`.
+`--docker` is for trusted integration tests on a Linux host with a local Docker
+socket. Prepare project dependencies and service images before offline testing.
+
+`global.yaml` is the optional alternative for preloading all seven images. It
+does not inherit or install `organization.yaml`. To use both, merge their
+`initialize` commands and `knowledge` entries into the organization editor.
+Loading all images there consumes their combined storage for every project.
 
 The tools run in containers inside Devin. They do not replace Devin's VM base
 image, and they are not installed on the host. Choose one of the seven individual
@@ -296,8 +332,7 @@ charts before disconnecting. Keep those caches accessible at the paths used by
 the container's build user. Test the real project with networking disabled.
 
 Upstream `openjdk-*` builds stop receiving updates after their release window;
-switch the vendor if continuing patches are needed. GraalVM here is the Oracle
-distribution. See [mise Java](https://mise.jdx.dev/lang/java.html).
+switch the vendor if continuing patches are needed. See [mise Java](https://mise.jdx.dev/lang/java.html).
 
 ## Local configuration checks
 

@@ -15,7 +15,7 @@ initialize: |
 knowledge:
   - name: node-image
     contents: |
-      Node.js 20/22/26, bundled npm and cached Yarn 4.11.0.
+      Node.js 22, bundled npm and cached Yarn 4.11.0.
       Default image: ghcr.io/knadendla/devin-base-images-tools/node:ubi9-2026-12-25.
       Override the registry reference using DEVIN_NODE_IMAGE.
       For offline setup, attach node-image.tar.gz in this blueprint's editor.

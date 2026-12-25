@@ -15,8 +15,8 @@ initialize: |
 knowledge:
   - name: testing-image
     contents: |
-      Testing uses the official Playwright Ubuntu 24.04 base. Other tool images remain UBI 9.
-      Playwright 1.65.2, Chromium/Firefox/WebKit, Node.js 22, npm, Yarn, Git, curl and jq
+      Testing uses Ubuntu 24.04, like the other tool images.
+      Playwright 1.65.2, Chromium headless shell, Node.js 22, npm, Yarn, curl and jq
       are preinstalled. Playwright supports browser UI and direct HTTP API tests.
       Image: ghcr.io/knadendla/devin-base-images-tools/testing:playwright-1.65.2-noble.
       Override with DEVIN_TESTING_IMAGE, or attach testing-image.tar.gz for offline setup.

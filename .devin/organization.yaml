@@ -1,0 +1,109 @@
+# Manual organization blueprint: shared runner; projects select their images.
+initialize: |
+  set -euo pipefail
+  docker info >/dev/null
+  mkdir -p "$HOME/.local/bin"
+  cat > "$HOME/.local/bin/developer-tools" <<'DEVIN_TOOL'
+  #!/usr/bin/env bash
+  set -euo pipefail
+
+  options=(--rm --init --pull never)
+  if [ "${1:-}" = --docker ]; then
+    # Devin runs Linux; host networking reaches Testcontainers' published ports.
+    options+=(--network host --volume /var/run/docker.sock:/var/run/docker.sock
+      --group-add "$(stat -c %g /var/run/docker.sock)"
+      --env TESTCONTAINERS_HOST_OVERRIDE=127.0.0.1)
+    shift
+  fi
+  if [ "$#" -lt 4 ]; then
+    echo "Usage: developer-tools [--docker] group repo-directory [tool@version ...] -- command [args...]" >&2
+    exit 2
+  fi
+  group=$1
+  case "$group" in
+    java|node|go|python|dotnet|platform|testing) ;;
+    *) echo "Unsupported tool group: $group" >&2; exit 2 ;;
+  esac
+  root=$(git rev-parse --show-toplevel)
+  root=$(cd -- "$root" && pwd -P)
+  directory=$(cd -- "$root/$2" && pwd -P)
+  case "$directory/" in
+    "$root/"*) ;;
+    *) echo "The working directory must be inside this repository" >&2; exit 2 ;;
+  esac
+  shift 2
+  tools=(mise exec)
+  while [ "$#" -gt 0 ] && [ "$1" != -- ]; do
+    tools+=("$1")
+    shift
+  done
+  if [ "$#" -lt 2 ]; then
+    echo "Provide -- followed by a command" >&2
+    exit 2
+  fi
+  shift
+  key=$(printf '%s' "$group" | tr '[:lower:]' '[:upper:]')
+  variable="DEVIN_${key}_IMAGE"
+  tag=ubi9-2026-12-25
+  image_home=/home/developer
+  if [ "$group" = testing ]; then
+    tag=playwright-1.65.2-noble
+    image_home=/home/pwuser
+    options+=(--shm-size=1g)
+  fi
+  image="${!variable:-ghcr.io/knadendla/devin-base-images-tools/$group:$tag}"
+  cache="$HOME/.cache/developer-tools/$group"
+  mkdir -p "$cache/home"
+
+  # Keep build outputs owned by the caller and caches outside the image's tool home.
+  exec docker run "${options[@]}" --user "$(id -u):$(id -g)" \
+    --mount "type=bind,source=$root,target=$root" \
+    --mount "type=bind,source=$cache,target=/cache" \
+    --workdir "/opt/devin-tools/$group" \
+    --env HOME=/cache/home --env XDG_CACHE_HOME=/cache \
+    --env "MISE_DATA_DIR=$image_home/.local/share/mise" \
+    --env MISE_CACHE_DIR=/cache/mise --env MISE_STATE_DIR=/cache/mise-state \
+    --env "MISE_GLOBAL_CONFIG_FILE=/opt/devin-tools/$group/mise.toml" \
+    --env MISE_TRUSTED_CONFIG_PATHS=/opt/devin-tools --env MISE_AUTO_INSTALL=false \
+    --env "COREPACK_HOME=$image_home/.cache/node/corepack" --env COREPACK_ENABLE_NETWORK=0 \
+    --env DOTNET_CLI_HOME=/cache/home --env NUGET_PACKAGES=/cache/nuget \
+    --env GOPATH=/cache/go --env GOCACHE=/cache/go-build --env GOTOOLCHAIN=local \
+    --env 'MAVEN_OPTS=-Duser.home=/cache/home -Dmaven.repo.local=/cache/m2' \
+    "$image" "${tools[@]}" -- bash -euc \
+      'cd -- "$1"; shift; exec "$@"' run-tool "$directory" "$@"
+  DEVIN_TOOL
+  chmod +x "$HOME/.local/bin/developer-tools"
+  export PATH="$HOME/.local/bin:$PATH"
+  printf 'PATH=%s\n' "$PATH" >> "$ENVRC"
+
+maintenance: |
+  set -euo pipefail
+  export PATH="$HOME/.local/bin:$PATH"
+  printf 'PATH=%s\n' "$PATH" >> "$ENVRC"
+  docker info --format 'Docker server: {{.ServerVersion}}'
+
+post-build: |
+  set -euo pipefail
+  docker image ls \
+    --filter 'reference=ghcr.io/knadendla/devin-base-images-tools/*' \
+    --format 'table {{.Repository}}\t{{.Tag}}\t{{.Size}}'
+  docker system df
+
+knowledge:
+  - name: shared-tool-runner
+    contents: |
+      The organization provides developer-tools. Projects load only their selected prebuilt
+      images in their own initialize; this organization template does not pull images.
+      Run from inside a Git checkout. Directories are relative to the repository root:
+        developer-tools java src/cart java@openjdk-21 maven@3.9.1 -- mvn test
+        developer-tools node src/checkout node@22 -- yarn build
+        developer-tools go src/catalog go@1.25 -- go build ./...
+      Groups: java, node, go, python, dotnet, platform and testing. Explicit tool versions
+      must already be installed in the selected image. No tool or image auto-install runs.
+      DEVIN_<GROUP>_IMAGE overrides the corresponding image reference; prefer digests.
+      The command selects the image manifest before entering the working directory.
+      Build outputs are owned by the caller. Shared dependency caches persist under
+      ~/.cache/developer-tools/<group>/. Project dependencies require connected preparation.
+      --docker lets trusted integration tests use the Linux host Docker socket and network.
+      Docker Engine must already be available on the host; projects may also need Compose.
+      Store registry and application credentials in externally injected secrets.

@@ -15,7 +15,7 @@ initialize: |
 knowledge:
   - name: java-image
     contents: |
-      Java, GraalVM, Maven and Gradle. Use Java 21 when running Gradle 8.14.3.
+      OpenJDK 21 and Maven 3.9.1.
       Default image: ghcr.io/knadendla/devin-base-images-tools/java:ubi9-2026-12-25.
       Override the registry reference using DEVIN_JAVA_IMAGE.
       For offline setup, attach java-image.tar.gz in this blueprint's editor.

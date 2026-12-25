@@ -5,10 +5,10 @@ const { createServer } = require('node:http');
 const { createRequire } = require('node:module');
 
 const cli = realpathSync(execFileSync('mise', ['which', 'playwright'], { encoding: 'utf8' }).trim());
-const { chromium, firefox, webkit, request } = createRequire(cli)('@playwright/test');
+const { chromium, request } = createRequire(cli)('@playwright/test');
 
 async function main() {
-  for (const [name, browserType] of Object.entries({ chromium, firefox, webkit })) {
+  for (const [name, browserType] of Object.entries({ chromium })) {
     const browser = await browserType.launch({ headless: true });
     try {
       const page = await browser.newPage();

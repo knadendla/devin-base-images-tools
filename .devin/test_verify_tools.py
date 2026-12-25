@@ -77,8 +77,8 @@ class VerifyToolsTest(unittest.TestCase):
         tools = tomllib.loads((root / "testing/mise.toml").read_text())["tools"]
         version = tools["npm:@playwright/test"]
         self.assertIn(
-            f"FROM mcr.microsoft.com/playwright:v{version}-noble AS testing",
-            (root.parent / "Dockerfile").read_text(),
+            f'"${{IMAGE_PREFIX}}/testing:playwright-{version}-noble"',
+            (root.parent / "docker-bake.hcl").read_text(),
         )
 
     def run_verifier(self, command):
@@ -96,7 +96,8 @@ class VerifyToolsTest(unittest.TestCase):
             return installed(args, **kwargs)
 
         self.run_verifier(available)
-        self.assertIn("java@oracle-graalvm-21", [args[2] for args in requests])
+        self.assertIn("java@openjdk-21", [args[2] for args in requests])
+        self.assertIn("maven@3.9.1", [args[2] for args in requests])
         self.assertIn("python@3.13", [args[2] for args in requests])
         self.assertIn("go@1.25", [args[2] for args in requests])
         self.assertIn("awscli@2", [args[2] for args in requests])
@@ -107,11 +108,7 @@ class VerifyToolsTest(unittest.TestCase):
             ["mise", "exec", "--", "node", str(Path(__file__).with_name("testing") / "smoke.cjs")],
             requests,
         )
-        self.assertIn(
-            ["mise", "exec", "java@openjdk-21", "gradle@8.14.3", "--", "gradle", "--version"],
-            requests,
-        )
-        for node_version in ("20", "22", "26"):
+        for node_version in ("22",):
             self.assertIn(["mise", "exec", f"node@{node_version}", "--", "npm", "--version"], requests)
             self.assertIn(["mise", "exec", f"node@{node_version}", "--", "corepack", "yarn", "--version"], requests)
 

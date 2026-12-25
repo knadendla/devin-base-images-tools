@@ -15,7 +15,7 @@ initialize: |
 knowledge:
   - name: python-image
     contents: |
-      Python 3.13, 3.14 and 3.15. Use a virtual environment per project.
+      Python 3.13. Use a virtual environment per project.
       Default image: ghcr.io/knadendla/devin-base-images-tools/python:ubi9-2026-12-25.
       Override the registry reference using DEVIN_PYTHON_IMAGE.
       For offline setup, attach python-image.tar.gz in this blueprint's editor.

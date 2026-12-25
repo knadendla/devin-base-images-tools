@@ -27,10 +27,9 @@ initialize: |
 knowledge:
   - name: global-tool-images
     contents: |
-      All seven prebuilt images are loaded: six UBI 9 tool images for
-      Java/GraalVM/Maven/Gradle, Python, Node.js/npm/Yarn, Go, .NET and platform,
-      plus an Ubuntu Playwright 1.65.2 image for browser and HTTP API testing.
-      Every image includes Git. Tools run inside their corresponding containers.
+      All seven prebuilt Ubuntu 24.04 images are loaded: Java 21/Maven 3.9.1,
+      Python 3.13, Node.js 22/npm/Yarn, Go 1.25, .NET and platform, plus a
+      Playwright 1.65.2 Chromium image for browser and HTTP API testing. Tools run inside their corresponding containers.
       Default registry prefix: ghcr.io/knadendla/devin-base-images-tools.
       Default tag: ubi9-2026-12-25. Pin approved images through DEVIN_JAVA_IMAGE,
       DEVIN_PYTHON_IMAGE, DEVIN_NODE_IMAGE, DEVIN_GO_IMAGE, DEVIN_DOTNET_IMAGE,
@@ -39,7 +38,7 @@ knowledge:
       java-image.tar.gz, python-image.tar.gz, node-image.tar.gz, go-image.tar.gz,
       dotnet-image.tar.gz, platform-image.tar.gz and testing-image.tar.gz files.
       Run builds with docker run and mount the project at /workspace.
-      Use Java 21 with Gradle 8.14.3. Cache project dependencies before offline use.
+      Cache project dependencies before offline use.
       Configure private registry authentication separately using injected secrets.
       Use --init --shm-size=1g for browser test containers. Keep the project's
       @playwright/test version aligned with the testing image's browsers.
