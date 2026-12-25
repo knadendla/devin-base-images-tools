@@ -26,14 +26,18 @@ Dockerfile                         UBI 9 base plus six independent build targets
 docker-bake.hcl                    image names, tags, architecture and build groups
 .dockerignore                     only build inputs enter the build context
 .devin/
-  blueprint.yaml                  checks Docker; opt into image workspaces here
-  java/.devin/blueprint.yaml       loads/verifies the prebuilt Java image
+  java.yaml                       manual Java blueprint template
+  python.yaml                     manual Python blueprint template
+  node.yaml                       manual Node/npm/Yarn blueprint template
+  go.yaml                         manual Go blueprint template
+  dotnet.yaml                     manual .NET blueprint template
+  platform.yaml                   manual platform blueprint template
   java/mise.toml                   Java image's tool versions
-  python/                         Python blueprint and versions
-  node/                           Node/npm/Yarn blueprint and versions
-  go/                             Go blueprint and versions
-  dotnet/                         .NET blueprint and versions
-  platform/                       platform blueprint and versions
+  python/mise.toml                 Python image's tool versions
+  node/mise.toml                   Node image's tool versions
+  go/mise.toml                     Go image's tool versions
+  dotnet/mise.toml                 .NET image's tool versions
+  platform/mise.toml               Platform image's tool versions
   install-tools.sh                installs only the selected image's manifest
   verify_tools.py                 real tool checks, with auto-install disabled
   test_verify_tools.py            local verifier tests
@@ -144,33 +148,42 @@ Use `python-image.tar.gz`, `node-image.tar.gz`, `go-image.tar.gz`, `dotnet-image
 the project needs. With no connected builder or supplied image archive, missing
 tools cannot be downloaded in a fully offline environment.
 
-## Reference images from Devin blueprints
+## Choose a Devin blueprint template
 
 The tools run in containers inside Devin. They do not replace Devin's VM base
-image, and they are not installed on the host. The root `.devin/blueprint.yaml`
-enables all six image workspaces. Comment out any groups you do not need, for example:
+image, and they are not installed on the host. The six independent templates now
+live together in `.devin/`: `java.yaml`, `python.yaml`, `node.yaml`, `go.yaml`,
+`dotnet.yaml` and `platform.yaml`.
 
-```yaml
-includes:
-  - .devin/java
-  # - .devin/python
-  # - .devin/node
-  # - .devin/go
-  # - .devin/dotnet
-  - .devin/platform
-```
+For manual organization setup:
 
-Add this repository to Devin as a git-backed tools repository and sync the root
-blueprint. Devin discovers each selected workspace's own `.devin/blueprint.yaml`.
-The selected blueprint loads an attached image archive, reuses an existing local
-image, or pulls the configured image if it is missing. It then verifies that
-image with networking disabled. See [Devin workspace blueprints](https://docs.devin.ai/onboard-devin/environment/git-backed-blueprints#monorepos-and-workspaces).
+1. Open the template for the technology you need, for example `.devin/java.yaml`.
+2. In Devin, open Settings > Environment > Blueprints > Organization blueprint.
+3. Paste that template into the editor, merging with any existing organization
+   setup. For several images, combine the selected `initialize` commands and
+   `knowledge` entries into that single organization blueprint.
+4. Configure Docker authentication separately if GHCR packages are private.
+5. Save and build the snapshot, then start a new session to verify the image.
+
+These are templates, not six automatically discovered Git-backed blueprints.
+The previous root `includes` blueprint and nested workspace blueprints have been
+removed. If this tools repository was already registered in Git-backed mode,
+switch that configuration to Database/manual mode before using a named template.
+For Git-backed setup in an application repository, copy the selected template's
+contents to that application's `.devin/blueprint.yaml` and sync that repository.
+Do not rename a template in this catalog just to select it, because it would
+also remove that technology's named template from the catalog.
+See [Devin Git-backed discovery rules](https://docs.devin.ai/onboard-devin/environment/git-backed-blueprints#monorepos-and-workspaces).
+
+The selected template loads an attached image archive, reuses an existing local
+image, or pulls the configured image if missing. It verifies that image with
+networking disabled. No SDK download or Docker image build happens in the template.
 
 For offline snapshot preparation, upload the matching `java-image.tar.gz` file
-in the Java workspace blueprint's file attachments. The blueprint reads
+in the selected blueprint editor's file attachments. The Java template reads
 `FILE_JAVA_IMAGE_TAR_GZ`. Other groups use equivalent variables, such as
 `FILE_NODE_IMAGE_TAR_GZ` or `FILE_GO_IMAGE_TAR_GZ`. The archive must contain the exact image reference
-the workspace requests.
+the template requests.
 
 For an internal registry, publish the completed image there through your normal
 release process and set `DEVIN_JAVA_IMAGE` to its approved reference, for example

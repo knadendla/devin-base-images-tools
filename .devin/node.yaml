@@ -1,4 +1,4 @@
-# Loads one prebuilt image; no SDK installation runs on Devin's host.
+# Manual Devin blueprint template: paste into the editor or copy to .devin/blueprint.yaml.
 initialize: |
   set -euo pipefail
   image="${DEVIN_NODE_IMAGE:-ghcr.io/knadendla/devin-base-images-tools/node:ubi9-2026-12-25}"
@@ -18,8 +18,8 @@ knowledge:
       Node.js 20/22/26, bundled npm and cached Yarn 4.11.0.
       Default image: ghcr.io/knadendla/devin-base-images-tools/node:ubi9-2026-12-25.
       Override the registry reference using DEVIN_NODE_IMAGE.
-      For an offline build, upload node-image.tar.gz as a workspace blueprint
-      file attachment; it must contain that same image reference.
+      For offline setup, attach node-image.tar.gz in this blueprint's editor.
+      The archive must contain the image reference selected above.
       Run builds with docker run and mount the project at /workspace.
       Use mise inside the container. Dependencies and wrapper caches must be prepared
       separately for offline application builds. Keep secrets outside image layers.

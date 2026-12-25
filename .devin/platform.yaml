@@ -1,4 +1,4 @@
-# Loads one prebuilt image; no SDK installation runs on Devin's host.
+# Manual Devin blueprint template: paste into the editor or copy to .devin/blueprint.yaml.
 initialize: |
   set -euo pipefail
   image="${DEVIN_PLATFORM_IMAGE:-ghcr.io/knadendla/devin-base-images-tools/platform:ubi9-2026-12-25}"
@@ -18,8 +18,8 @@ knowledge:
       AWS CLI 2, Terraform 1.14, Helm 3.19, kubectl 1.34 and jq. Inject cloud credentials at runtime.
       Default image: ghcr.io/knadendla/devin-base-images-tools/platform:ubi9-2026-12-25.
       Override the registry reference using DEVIN_PLATFORM_IMAGE.
-      For an offline build, upload platform-image.tar.gz as a workspace blueprint
-      file attachment; it must contain that same image reference.
+      For offline setup, attach platform-image.tar.gz in this blueprint's editor.
+      The archive must contain the image reference selected above.
       Run builds with docker run and mount the project at /workspace.
       Use mise inside the container. Dependencies and wrapper caches must be prepared
       separately for offline application builds. Keep secrets outside image layers.
