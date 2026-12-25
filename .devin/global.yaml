@@ -1,0 +1,37 @@
+# Manual Devin blueprint template: loads all six prebuilt images.
+initialize: |
+  set -euo pipefail
+  docker version
+  for group in java python node go dotnet platform; do
+    key=$(printf '%s' "$group" | tr '[:lower:]' '[:upper:]')
+    image_variable="DEVIN_${key}_IMAGE"
+    archive_variable="FILE_${key}_IMAGE_TAR_GZ"
+    image="${!image_variable:-ghcr.io/knadendla/devin-base-images-tools/$group:ubi9-2026-12-25}"
+    archive="${!archive_variable:-}"
+    if [ -n "$archive" ]; then
+      docker load --input "$archive"
+    fi
+    if ! docker image inspect "$image" >/dev/null 2>&1; then
+      docker pull "$image"
+    fi
+    docker run --rm --network none "$image" \
+      python3.12 /opt/devin-tools/verify_tools.py "/opt/devin-tools/$group/mise.toml"
+  done
+
+knowledge:
+  - name: global-tool-images
+    contents: |
+      All six prebuilt UBI 9 images are loaded: Java/GraalVM/Maven/Gradle,
+      Python, Node.js/npm/Yarn, Go, .NET, and AWS/Terraform/Helm/kubectl/jq.
+      Every image includes Git. Tools run inside their corresponding containers.
+      Default registry prefix: ghcr.io/knadendla/devin-base-images-tools.
+      Default tag: ubi9-2026-12-25. Pin approved images through DEVIN_JAVA_IMAGE,
+      DEVIN_PYTHON_IMAGE, DEVIN_NODE_IMAGE, DEVIN_GO_IMAGE, DEVIN_DOTNET_IMAGE,
+      and DEVIN_PLATFORM_IMAGE. For offline preparation, attach the matching
+      java-image.tar.gz, python-image.tar.gz, node-image.tar.gz, go-image.tar.gz,
+      dotnet-image.tar.gz and platform-image.tar.gz files in this blueprint editor.
+      Run builds with docker run and mount the project at /workspace.
+      Use Java 21 with Gradle 8.14.3. Cache project dependencies before offline use.
+      Configure private registry authentication separately using injected secrets.
+      This global option uses space for all six images. Use an individual template
+      when only one tool group is needed. This does not build a seventh Docker image.

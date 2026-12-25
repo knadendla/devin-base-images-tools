@@ -2,8 +2,11 @@
 
 import contextlib
 import io
+import os
 from pathlib import Path
 import subprocess
+import tempfile
+import textwrap
 import tomllib
 import unittest
 from unittest.mock import patch
@@ -21,6 +24,43 @@ def installed(args, **kwargs):
 
 
 class VerifyToolsTest(unittest.TestCase):
+    def test_global_blueprint_loads_all_images_and_stops_on_failure(self):
+        template = Path(__file__).with_name("global.yaml").read_text()
+        script = textwrap.dedent(template.split("initialize: |\n", 1)[1].split("\nknowledge:", 1)[0])
+        with tempfile.TemporaryDirectory() as directory:
+            scratch = Path(directory)
+            log = scratch / "docker.log"
+            docker = scratch / "docker"
+            docker.write_text(
+                '#!/bin/sh\nprintf "%s\\n" "$*" >> "$COMMAND_LOG"\n'
+                'if [ "$1" = run ] && [ "$5" = "${FAIL_IMAGE:-}" ]; then exit 1; fi\n'
+                '[ "$1 $2" != "image inspect" ]\n'
+            )
+            docker.chmod(0o755)
+            override = "registry.example.test/tools/go:pinned"
+            archive = str(scratch / "python-image.tar.gz")
+            environment = {
+                "PATH": str(scratch) + os.pathsep + os.defpath,
+                "COMMAND_LOG": str(log),
+                "DEVIN_GO_IMAGE": override,
+                "FILE_PYTHON_IMAGE_TAR_GZ": archive,
+            }
+            subprocess.run(["bash", "-euc", script], cwd=scratch, env=environment, check=True)
+            calls = log.read_text().splitlines()
+            runs = [call for call in calls if call.startswith("run ")]
+            self.assertEqual(len(runs), 6)
+            for group, call in zip(("java", "python", "node", "go", "dotnet", "platform"), runs):
+                image = override if group == "go" else f"ghcr.io/knadendla/devin-base-images-tools/{group}:ubi9-2026-12-25"
+                self.assertEqual(call, f"run --rm --network none {image} python3.12 /opt/devin-tools/verify_tools.py /opt/devin-tools/{group}/mise.toml")
+            self.assertIn("load --input " + archive, calls)
+            self.assertIn("pull " + override, calls)
+
+            log.write_text("")
+            environment["FAIL_IMAGE"] = "ghcr.io/knadendla/devin-base-images-tools/python:ubi9-2026-12-25"
+            result = subprocess.run(["bash", "-euc", script], cwd=scratch, env=environment)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(sum(call.startswith("run ") for call in log.read_text().splitlines()), 2)
+
     def test_node_and_go_are_separate(self):
         root = Path(__file__).parent
         node = tomllib.loads((root / "node/mise.toml").read_text())["tools"]

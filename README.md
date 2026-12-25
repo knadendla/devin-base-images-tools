@@ -26,6 +26,7 @@ Dockerfile                         UBI 9 base plus six independent build targets
 docker-bake.hcl                    image names, tags, architecture and build groups
 .dockerignore                     only build inputs enter the build context
 .devin/
+  global.yaml                     manual blueprint loading all six images
   java.yaml                       manual Java blueprint template
   python.yaml                     manual Python blueprint template
   node.yaml                       manual Node/npm/Yarn blueprint template
@@ -151,13 +152,17 @@ tools cannot be downloaded in a fully offline environment.
 ## Choose a Devin blueprint template
 
 The tools run in containers inside Devin. They do not replace Devin's VM base
-image, and they are not installed on the host. The six independent templates now
-live together in `.devin/`: `java.yaml`, `python.yaml`, `node.yaml`, `go.yaml`,
-`dotnet.yaml` and `platform.yaml`.
+image, and they are not installed on the host. Choose one of the six individual
+templates in `.devin/`: `java.yaml`, `python.yaml`, `node.yaml`, `go.yaml`,
+`dotnet.yaml` and `platform.yaml`. Use `global.yaml` for cases needing all six.
+The global template loads the same six images and uses the same per-image
+overrides and archive attachments; it does not create a combined Docker image.
+All six images include Git through the shared UBI 9 base.
 
 For manual organization setup:
 
-1. Open the template for the technology you need, for example `.devin/java.yaml`.
+1. Open the template for the technology you need, for example `.devin/java.yaml`,
+   or `.devin/global.yaml` for everything.
 2. In Devin, open Settings > Environment > Blueprints > Organization blueprint.
 3. Paste that template into the editor, merging with any existing organization
    setup. For several images, combine the selected `initialize` commands and
@@ -165,7 +170,7 @@ For manual organization setup:
 4. Configure Docker authentication separately if GHCR packages are private.
 5. Save and build the snapshot, then start a new session to verify the image.
 
-These are templates, not six automatically discovered Git-backed blueprints.
+These are manual templates, not automatically discovered Git-backed blueprints.
 The previous root `includes` blueprint and nested workspace blueprints have been
 removed. If this tools repository was already registered in Git-backed mode,
 switch that configuration to Database/manual mode before using a named template.
