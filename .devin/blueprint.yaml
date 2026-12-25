@@ -1,0 +1,24 @@
+# All six are enabled. Comment out any group this environment does not need.
+includes:
+  - .devin/java
+  - .devin/python
+  - .devin/node
+  - .devin/go
+  - .devin/dotnet
+  - .devin/platform
+
+initialize: |
+  set -euo pipefail
+  docker version
+
+knowledge:
+  - name: tool-images
+    contents: |
+      Tools run inside separate prebuilt UBI 9 containers, not on Devin's host.
+      GHCR prefix: ghcr.io/knadendla/devin-base-images-tools
+      Image names: java, python, node, go, dotnet and platform. Tag: ubi9-2026-12-25.
+      Select image workspaces in this root blueprint's includes list to preload them.
+      Supply a private registry image reference through DEVIN_<GROUP>_IMAGE, or upload
+      an image archive through the selected workspace blueprint's file attachments.
+      Loading all images also increases the shared snapshot's disk usage.
+      Container images do not replace Devin's native VM base image.

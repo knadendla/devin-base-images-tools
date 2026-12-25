@@ -1,0 +1,7 @@
+**
+!Dockerfile
+!.devin/
+!.devin/install-tools.sh
+!.devin/verify_tools.py
+!.devin/*/
+!.devin/*/mise.toml

@@ -1,0 +1,166 @@
+name: UBI 9 images
+
+on:
+  pull_request:
+    paths:
+      - Dockerfile
+      - docker-bake.hcl
+      - .dockerignore
+      - .devin/**
+      - .github/workflows/images.yml
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - docker-bake.hcl
+      - .dockerignore
+      - .devin/**
+      - .github/workflows/images.yml
+  workflow_dispatch:
+    inputs:
+      image:
+        description: Image to build
+        type: choice
+        default: all
+        options: [all, java, python, node, go, dotnet, platform]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ubi9-images-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Check configuration
+    runs-on: ubuntu-24.04
+    outputs:
+      groups: ${{ steps.plan.outputs.groups }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Lint workflow
+        run: |
+          docker run --rm --volume "$PWD:/repo:ro" --workdir /repo \
+            rhysd/actionlint:1.7.9 .github/workflows/images.yml
+      - name: Check Python, shell and verifier tests
+        run: |
+          python3 -m compileall -q .devin
+          bash -n .devin/install-tools.sh
+          python3 -m unittest discover -s .devin -p 'test_*.py' -v
+      - name: Select image targets
+        id: plan
+        env:
+          SELECTED: ${{ inputs.image || 'all' }}
+        run: |
+          set -euo pipefail
+          groups=$(docker buildx bake --print | jq -c '.group.default.targets')
+          if [ "$SELECTED" != all ]; then
+            jq -e --arg selected "$SELECTED" 'index($selected) != null' <<< "$groups" >/dev/null
+            groups=$(jq -cn --arg selected "$SELECTED" '[$selected]')
+          fi
+          echo "groups=$groups" >> "$GITHUB_OUTPUT"
+
+  image:
+    name: Build ${{ matrix.group }}
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(needs.check.outputs.groups) }}
+    env:
+      GROUP: ${{ matrix.group }}
+      PUBLISH: ${{ github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Compute GHCR references
+        id: names
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          repository=$(printf '%s' "$REPOSITORY" | tr '[:upper:]' '[:lower:]')
+          baseline=$(IMAGE_PREFIX="ghcr.io/$repository" docker buildx bake "$GROUP" --print \
+            | jq -r --arg group "$GROUP" '.target[$group].tags[0]')
+          release="${baseline%:*}:sha-${GITHUB_SHA:0:12}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "baseline=$baseline" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+      - name: Build image and run its offline checks
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          ORG_TOKEN: ${{ github.event_name != 'pull_request' && secrets.ORG_TOKEN || '' }}
+        with:
+          context: .
+          file: Dockerfile
+          target: ${{ matrix.group }}
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: |
+            ${{ steps.names.outputs.release }}
+            ${{ steps.names.outputs.baseline }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          secret-envs: ${{ github.event_name != 'pull_request' && secrets.ORG_TOKEN != '' && 'org_token=ORG_TOKEN' || '' }}
+          cache-from: type=gha,scope=ubi9-${{ matrix.group }}
+          cache-to: type=gha,mode=max,scope=ubi9-${{ matrix.group }}
+      - name: Verify the loaded image without networking
+        env:
+          IMAGE: ${{ steps.names.outputs.release }}
+        run: |
+          docker run --rm --network none "$IMAGE" \
+            python3.12 /opt/devin-tools/verify_tools.py "/opt/devin-tools/$GROUP/mise.toml"
+      - name: Scan fixable CVEs
+        env:
+          IMAGE: ${{ steps.names.outputs.release }}
+          CVE_FAIL_SEVERITY: ${{ vars.CVE_FAIL_SEVERITY }}
+        run: |
+          set -euo pipefail
+          severity="${CVE_FAIL_SEVERITY:-UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL}"
+          exit_code=0
+          if [ -n "$CVE_FAIL_SEVERITY" ]; then
+            exit_code=1
+          fi
+          docker run --rm --volume /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:0.77.0 image --scanners vuln --ignore-unfixed \
+            --severity "$severity" --exit-code "$exit_code" --timeout 15m "$IMAGE"
+      - name: Log in to GHCR
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish verified image
+        if: env.PUBLISH == 'true'
+        env:
+          RELEASE: ${{ steps.names.outputs.release }}
+          BASELINE: ${{ steps.names.outputs.baseline }}
+        run: |
+          set -euo pipefail
+          docker push "$RELEASE"
+          docker push "$BASELINE"
+          reference=$(docker image inspect "$RELEASE" --format '{{index .RepoDigests 0}}')
+          size=$(docker image inspect "$RELEASE" --format '{{.Size}}')
+          variable=$(printf '%s' "$GROUP" | tr '[:lower:]' '[:upper:]')
+          {
+            echo "### $GROUP"
+            echo "Published: $RELEASE"
+            echo "Baseline alias: $BASELINE"
+            echo "Uncompressed image size: $size bytes"
+            echo '```text'
+            echo "DEVIN_${variable}_IMAGE=$reference"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

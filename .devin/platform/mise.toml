@@ -1,0 +1,6 @@
+[tools]
+awscli = "2"
+terraform = "1.14"
+helm = "3.19"
+kubectl = "1.34"
+jq = "1.8.1"
