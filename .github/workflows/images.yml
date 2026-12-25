@@ -151,8 +151,19 @@ jobs:
           BASELINE: ${{ steps.names.outputs.baseline }}
         run: |
           set -euo pipefail
-          docker push "$RELEASE"
-          docker push "$BASELINE"
+          # All images push in parallel and share base layers; GHCR then sometimes
+          # answers "unknown blob". Retry: layers already uploaded are skipped.
+          push() {
+            for attempt in 1 2 3 4 5; do
+              docker push "$1" && return 0
+              echo "::warning::docker push $1 failed (attempt $attempt); retrying in $((attempt * 15))s"
+              sleep $((attempt * 15))
+            done
+            echo "::error::docker push $1 failed after 5 attempts"
+            return 1
+          }
+          push "$RELEASE"
+          push "$BASELINE"
           reference=$(docker image inspect "$RELEASE" --format '{{index .RepoDigests 0}}')
           size=$(docker image inspect "$RELEASE" --format '{{.Size}}')
           variable=$(printf '%s' "$GROUP" | tr '[:lower:]' '[:upper:]')
