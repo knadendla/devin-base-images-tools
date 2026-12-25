@@ -1,0 +1,31 @@
+# Manual Devin blueprint template: Ubuntu-based Playwright browser and API tools.
+initialize: |
+  set -euo pipefail
+  image="${DEVIN_TESTING_IMAGE:-ghcr.io/knadendla/devin-base-images-tools/testing:playwright-1.65.2-noble}"
+  archive="${FILE_TESTING_IMAGE_TAR_GZ:-}"
+  if [ -n "$archive" ]; then
+    docker load --input "$archive"
+  fi
+  if ! docker image inspect "$image" >/dev/null 2>&1; then
+    docker pull "$image"
+  fi
+  docker run --rm --init --shm-size=1g --network none "$image" \
+    python3.12 /opt/devin-tools/verify_tools.py /opt/devin-tools/testing/mise.toml
+
+knowledge:
+  - name: testing-image
+    contents: |
+      Testing uses the official Playwright Ubuntu 24.04 base. Other tool images remain UBI 9.
+      Playwright 1.65.2, Chromium/Firefox/WebKit, Node.js 22, npm, Yarn, Git, curl and jq
+      are preinstalled. Playwright supports browser UI and direct HTTP API tests.
+      Image: ghcr.io/knadendla/devin-base-images-tools/testing:playwright-1.65.2-noble.
+      Override with DEVIN_TESTING_IMAGE, or attach testing-image.tar.gz for offline setup.
+      Run trusted application tests with docker run --rm --init --shm-size=1g and mount
+      the test project at /workspace. Run the project's local Playwright command,
+      for example mise exec -- npm test, after preparing its dependencies. Keep the project's
+      @playwright/test version at 1.65.2 to match the image's preinstalled browsers.
+      HTML, JUnit and JSON reporters, screenshots, video and traces are built into Playwright.
+      Store reports in the mounted project. Pass APP_URL and API credentials at runtime.
+      Containers need network access to the application under test. The image smoke check
+      uses only container-local loopback and browser content, so it runs with --network none.
+      Private registry login and project dependency caches are configured separately.

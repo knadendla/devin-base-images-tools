@@ -7,7 +7,7 @@ variable "IMAGE_PREFIX" {
 }
 
 group "default" {
-  targets = ["java", "python", "node", "go", "dotnet", "platform"]
+  targets = ["java", "python", "node", "go", "dotnet", "platform", "testing"]
 }
 
 target "common" {
@@ -50,4 +50,11 @@ target "platform" {
   inherits = ["common"]
   target   = "platform"
   tags     = ["${IMAGE_PREFIX}/platform:${TAG}"]
+}
+
+target "testing" {
+  inherits = ["common"]
+  target   = "testing"
+  tags     = ["${IMAGE_PREFIX}/testing:playwright-1.65.2-noble"]
+  shm-size = "1g"
 }

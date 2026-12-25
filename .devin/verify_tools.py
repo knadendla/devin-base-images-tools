@@ -19,6 +19,7 @@ def verify(manifest):
         "gradle": ["gradle", "--version"],
         "dotnet": ["dotnet", "--version"],
         "npm:corepack": ["corepack", "--version"],
+        "npm:@playwright/test": ["playwright", "--version"],
         "awscli": ["aws", "--version"],
         "terraform": ["terraform", "version"],
         "helm": ["helm", "version", "--short"],
@@ -78,6 +79,13 @@ def verify(manifest):
                         env=environment,
                         check=True,
                     )
+
+    if manifest.parent.name == "testing":
+        subprocess.run(
+            ["mise", "exec", "--", "node", str(manifest.with_name("smoke.cjs").resolve())],
+            env=environment,
+            check=True,
+        )
 
 if __name__ == "__main__":
     verify(Path(sys.argv[1]))

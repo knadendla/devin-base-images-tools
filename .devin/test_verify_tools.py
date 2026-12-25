@@ -48,10 +48,12 @@ class VerifyToolsTest(unittest.TestCase):
             subprocess.run(["bash", "-euc", script], cwd=scratch, env=environment, check=True)
             calls = log.read_text().splitlines()
             runs = [call for call in calls if call.startswith("run ")]
-            self.assertEqual(len(runs), 6)
-            for group, call in zip(("java", "python", "node", "go", "dotnet", "platform"), runs):
-                image = override if group == "go" else f"ghcr.io/knadendla/devin-base-images-tools/{group}:ubi9-2026-12-25"
-                self.assertEqual(call, f"run --rm --network none {image} python3.12 /opt/devin-tools/verify_tools.py /opt/devin-tools/{group}/mise.toml")
+            self.assertEqual(len(runs), 7)
+            for group, call in zip(("java", "python", "node", "go", "dotnet", "platform", "testing"), runs):
+                tag = "playwright-1.65.2-noble" if group == "testing" else "ubi9-2026-12-25"
+                image = override if group == "go" else f"ghcr.io/knadendla/devin-base-images-tools/{group}:{tag}"
+                options = "--rm --network none --init --shm-size=1g" if group == "testing" else "--rm --network none"
+                self.assertEqual(call, f"run {options} {image} python3.12 /opt/devin-tools/verify_tools.py /opt/devin-tools/{group}/mise.toml")
             self.assertIn("load --input " + archive, calls)
             self.assertIn("pull " + override, calls)
 
@@ -69,6 +71,15 @@ class VerifyToolsTest(unittest.TestCase):
         self.assertNotIn("go", node)
         self.assertIn("go", go)
         self.assertNotIn("node", go)
+
+    def test_playwright_package_matches_the_browser_image(self):
+        root = Path(__file__).parent
+        tools = tomllib.loads((root / "testing/mise.toml").read_text())["tools"]
+        version = tools["npm:@playwright/test"]
+        self.assertIn(
+            f"FROM mcr.microsoft.com/playwright:v{version}-noble AS testing",
+            (root.parent / "Dockerfile").read_text(),
+        )
 
     def run_verifier(self, command):
         with patch("verify_tools.subprocess.run", side_effect=command):
@@ -91,6 +102,11 @@ class VerifyToolsTest(unittest.TestCase):
         self.assertIn("awscli@2", [args[2] for args in requests])
         self.assertIn("terraform@1.14", [args[2] for args in requests])
         self.assertIn("helm@3.19", [args[2] for args in requests])
+        self.assertIn("npm:@playwright/test@1.65.2", [args[2] for args in requests])
+        self.assertIn(
+            ["mise", "exec", "--", "node", str(Path(__file__).with_name("testing") / "smoke.cjs")],
+            requests,
+        )
         self.assertIn(
             ["mise", "exec", "java@openjdk-21", "gradle@8.14.3", "--", "gradle", "--version"],
             requests,
@@ -107,6 +123,15 @@ class VerifyToolsTest(unittest.TestCase):
 
         with self.assertRaises(subprocess.CalledProcessError):
             self.run_verifier(missing_npm)
+
+    def test_browser_failure_fails_verification(self):
+        def failed_browser(args, **kwargs):
+            if args[-1].endswith("smoke.cjs"):
+                raise subprocess.CalledProcessError(1, args)
+            return installed(args, **kwargs)
+
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.run_verifier(failed_browser)
 
     def test_wrong_yarn_fails(self):
         def wrong_yarn(args, **kwargs):

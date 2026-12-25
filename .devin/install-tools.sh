@@ -14,7 +14,7 @@ mkdir -p "$HOME/.config/mise/conf.d"
 cp "$manifest" "$HOME/.config/mise/conf.d/devin-$group.toml"
 mise reshim
 
-if [ "$group" = node ]; then
+if [ "$group" = node ] || [ "$group" = testing ]; then
   mise exec -- corepack enable --install-directory "$HOME/.local/bin" yarn
   mise exec -- corepack install --global yarn@4.11.0
 fi

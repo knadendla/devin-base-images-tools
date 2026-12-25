@@ -5,3 +5,4 @@
 !.devin/verify_tools.py
 !.devin/*/
 !.devin/*/mise.toml
+!.devin/testing/smoke.cjs

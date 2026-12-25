@@ -1,6 +1,7 @@
-# Separate UBI 9 development images
+# Development and testing images
 
-Six independent tools images built from Red Hat UBI 9. Build each image once,
+Seven independent images: six tools images built from Red Hat UBI 9 and one
+testing image based on the official Playwright Ubuntu 24.04 image. Build each once,
 then reuse it across projects or transfer it for offline use. Image startup runs
 Bash, not a tool installer. The images share base layers, but no language image
 inherits another language image.
@@ -13,32 +14,37 @@ inherits another language image.
 | `go` | `ghcr.io/knadendla/devin-base-images-tools/go:ubi9-2026-12-25` | Go 1.25/1.27.5 |
 | `dotnet` | `ghcr.io/knadendla/devin-base-images-tools/dotnet:ubi9-2026-12-25` | .NET SDK 11.0.101 |
 | `platform` | `ghcr.io/knadendla/devin-base-images-tools/platform:ubi9-2026-12-25` | AWS CLI 2; Terraform 1.14; Helm 3.19; kubectl 1.34; jq 1.8.1 |
+| `testing` | `ghcr.io/knadendla/devin-base-images-tools/testing:playwright-1.65.2-noble` | Playwright 1.65.2; Chromium/Firefox/WebKit; HTTP API tests; Node.js 22; npm/Yarn; curl/jq |
 
-Every image includes mise and UBI's Python 3.12 package for the verifier. Java,
+Every image includes mise, Git and Python 3.12 for the verifier. Java,
 Python, Node.js and Go also share a compiler layer; .NET and platform clients do not.
+The testing image uses Playwright's Ubuntu browser dependencies instead of that layer.
 Multiple SDK versions still take space within their respective image. Measure
 the completed images before deciding whether to remove older versions.
 
 ## Files
 
 ```text
-Dockerfile                         UBI 9 base plus six independent build targets
+Dockerfile                         six UBI 9 targets plus the Ubuntu testing target
 docker-bake.hcl                    image names, tags, architecture and build groups
 .dockerignore                     only build inputs enter the build context
 .devin/
-  global.yaml                     manual blueprint loading all six images
+  global.yaml                     manual blueprint loading all seven images
   java.yaml                       manual Java blueprint template
   python.yaml                     manual Python blueprint template
   node.yaml                       manual Node/npm/Yarn blueprint template
   go.yaml                         manual Go blueprint template
   dotnet.yaml                     manual .NET blueprint template
   platform.yaml                   manual platform blueprint template
+  testing.yaml                    manual browser/API testing blueprint template
   java/mise.toml                   Java image's tool versions
   python/mise.toml                 Python image's tool versions
   node/mise.toml                   Node image's tool versions
   go/mise.toml                     Go image's tool versions
   dotnet/mise.toml                 .NET image's tool versions
   platform/mise.toml               Platform image's tool versions
+  testing/mise.toml                Playwright, Node.js and API utility versions
+  testing/smoke.cjs                offline browser and HTTP API self-check
   install-tools.sh                installs only the selected image's manifest
   verify_tools.py                 real tool checks, with auto-install disabled
   test_verify_tools.py            local verifier tests
@@ -55,9 +61,9 @@ Use a new image tag when updating a published tool baseline.
 Repository: [knadendla/devin-base-images-tools](https://github.com/knadendla/devin-base-images-tools).
 The workflow is `.github/workflows/images.yml`.
 
-- Pull requests check configuration and build all six images, without publishing.
-- Changes to build inputs on `main` build and publish all six images.
-- Actions > UBI 9 images > Run workflow lets you select one image or all six.
+- Pull requests check configuration and build all seven images, without publishing.
+- Changes to build inputs on `main` build and publish all seven images.
+- Actions > Tool images > Run workflow lets you select one image or all seven.
   Manual runs publish only when run from the repository's default branch.
 - Each image uses a separate GitHub Actions cache scope. Unchanged installation
   layers are reused. The image is loaded and verified without networking before publishing.
@@ -68,7 +74,8 @@ The workflow is `.github/workflows/images.yml`.
 Images publish under `ghcr.io/knadendla/devin-base-images-tools/<group>` with:
 
 - A unique `sha-<commit>-<run-id>-<attempt>` tag retained for that build.
-- The baseline alias from `docker-bake.hcl`, currently `ubi9-2026-12-25`.
+- The baseline alias from `docker-bake.hcl`: `ubi9-2026-12-25` for the six UBI 9
+  images, and `playwright-1.65.2-noble` for testing.
   This alias moves when a new build publishes; use a digest to freeze an environment.
 
 Every published image's job summary gives the exact digest reference to set in
@@ -94,7 +101,7 @@ Run from this folder with Docker Engine/Desktop and Buildx available:
 # Build one image.
 docker buildx bake java --load
 
-# Build all six independent images.
+# Build all seven independent images.
 docker buildx bake --load
 
 # Print the build plan without building or accessing the daemon.
@@ -127,9 +134,61 @@ docker image ls --filter 'reference=ghcr.io/knadendla/devin-base-images-tools/*'
 docker system df -v
 ```
 
-Images run as non-root UID 1000. Bind-mounted projects must permit that UID to
-write build outputs. Do not mount over `/home/developer`, which contains the
+UBI images run as non-root UID 1000; testing runs as the official image's `pwuser`.
+Bind-mounted projects must permit the selected image's user to write build outputs.
+Do not mount over `/home/developer` or `/home/pwuser`, which contain the
 preinstalled tools. Gradle 8.14.3 must select Java 21 instead of Java 25.
+
+## Browser and API testing profile
+
+The testing profile pins Playwright 1.65.2 to match `demo-verification-suite`.
+Its official Ubuntu base already contains Chromium, Firefox, WebKit, ffmpeg and
+browser system dependencies. The package and browser versions must match; change
+the base tag, testing manifest and image tag together when upgrading.
+See [Playwright Docker support](https://playwright.dev/docs/docker).
+
+```bash
+docker buildx bake testing --load
+docker run --rm --init --shm-size=1g --network none \
+  ghcr.io/knadendla/devin-base-images-tools/testing:playwright-1.65.2-noble \
+  python3.12 /opt/devin-tools/verify_tools.py /opt/devin-tools/testing/mise.toml
+```
+
+That check launches all three browsers, verifies a page interaction, and uses
+Playwright's API client against a temporary loopback HTTP server. It needs no
+external service or internet. Browsers are preinstalled; there is no browser
+download at container startup.
+
+For a real test project, prepare its local dependencies once while connected,
+using this image and the project's lockfile. Keep `@playwright/test` at 1.65.2.
+Then run its local test script, rather than mixing a global runner with a second
+project-local Playwright installation. For `demo-verification-suite/env-tests`,
+run from that directory after setting `APP_URL` to the application under test:
+
+```bash
+docker run --rm --init --shm-size=1g \
+  --mount type=bind,source="$PWD",target=/workspace \
+  --env APP_URL \
+  ghcr.io/knadendla/devin-base-images-tools/testing:playwright-1.65.2-noble \
+  mise exec -- npm ci
+
+docker run --rm --init --shm-size=1g \
+  --mount type=bind,source="$PWD",target=/workspace \
+  --env APP_URL \
+  ghcr.io/knadendla/devin-base-images-tools/testing:playwright-1.65.2-noble \
+  mise exec -- npm test -- --project=api
+```
+
+Use `--project=ui` for that suite's browser tests. Its existing config writes HTML,
+JUnit, JSON, screenshots, video and traces under the mounted `results/` directory.
+Playwright supports both browser and direct HTTP API tests; curl and jq provide
+simple command-line API checks. API credentials are injected at runtime.
+
+The application URL must be reachable from the container. For local Docker apps,
+join their Docker network and use the service name; container `localhost` is not
+the host. Real application tests need access to that application even when public
+internet is unavailable. Use `--network none` for the self-contained smoke check,
+not tests against a separate running application.
 
 ## Transfer an image for offline use
 
@@ -144,20 +203,20 @@ docker run --rm --network none ghcr.io/knadendla/devin-base-images-tools/java:ub
   mise exec java@openjdk-21 -- java -version
 ```
 
-Use `python-image.tar.gz`, `node-image.tar.gz`, `go-image.tar.gz`, `dotnet-image.tar.gz` or
-`platform-image.tar.gz` for the other corresponding images. Transfer only what
+Use `python-image.tar.gz`, `node-image.tar.gz`, `go-image.tar.gz`, `dotnet-image.tar.gz`,
+`platform-image.tar.gz` or `testing-image.tar.gz` for the corresponding images. Transfer only what
 the project needs. With no connected builder or supplied image archive, missing
 tools cannot be downloaded in a fully offline environment.
 
 ## Choose a Devin blueprint template
 
 The tools run in containers inside Devin. They do not replace Devin's VM base
-image, and they are not installed on the host. Choose one of the six individual
+image, and they are not installed on the host. Choose one of the seven individual
 templates in `.devin/`: `java.yaml`, `python.yaml`, `node.yaml`, `go.yaml`,
-`dotnet.yaml` and `platform.yaml`. Use `global.yaml` for cases needing all six.
-The global template loads the same six images and uses the same per-image
+`dotnet.yaml`, `platform.yaml` and `testing.yaml`. Use `global.yaml` for all seven.
+The global template loads the same seven images and uses the same per-image
 overrides and archive attachments; it does not create a combined Docker image.
-All six images include Git through the shared UBI 9 base.
+Every image includes Git.
 
 For manual organization setup:
 
@@ -194,11 +253,14 @@ For an internal registry, publish the completed image there through your normal
 release process and set `DEVIN_JAVA_IMAGE` to its approved reference, for example
 `registry.example.com/team/devin-tools-java:ubi9-2026-12-25`. Other groups use
 `DEVIN_PYTHON_IMAGE`, `DEVIN_NODE_IMAGE`, `DEVIN_GO_IMAGE`, `DEVIN_DOTNET_IMAGE` and
-`DEVIN_PLATFORM_IMAGE`. Authenticate Docker separately using injected credentials.
+`DEVIN_PLATFORM_IMAGE`. Testing uses `DEVIN_TESTING_IMAGE` and
+`FILE_TESTING_IMAGE_TAR_GZ` for an attached `testing-image.tar.gz` archive.
+Authenticate Docker separately using injected credentials.
 The GitHub Actions workflow publishes to GHCR; external registry credentials are not configured by this setup.
 
 All selected images still occupy disk space in Devin's single Linux snapshot.
-Selecting all six does not shrink that snapshot; choose the required groups.
+Selecting all seven does not shrink that snapshot; choose the required groups.
+The testing image also stores three browser engines, so omit it when browsers are not needed.
 The existing application blueprints still use host toolchains. Update their
 commands to run in the selected containers before switching those applications;
 this project does not modify the three application repositories.

@@ -1,4 +1,4 @@
-name: UBI 9 images
+name: Tool images
 
 on:
   pull_request:
@@ -22,7 +22,7 @@ on:
         description: Image to build
         type: choice
         default: all
-        options: [all, java, python, node, go, dotnet, platform]
+        options: [all, java, python, node, go, dotnet, platform, testing]
 
 permissions:
   contents: read
@@ -105,6 +105,7 @@ jobs:
           file: Dockerfile
           target: ${{ matrix.group }}
           platforms: linux/amd64
+          shm-size: ${{ matrix.group == 'testing' && '1g' || '' }}
           load: true
           push: false
           tags: |
@@ -120,7 +121,7 @@ jobs:
         env:
           IMAGE: ${{ steps.names.outputs.release }}
         run: |
-          docker run --rm --network none "$IMAGE" \
+          docker run --rm --init --shm-size=1g --network none "$IMAGE" \
             python3.12 /opt/devin-tools/verify_tools.py "/opt/devin-tools/$GROUP/mise.toml"
       - name: Scan fixable CVEs
         env:

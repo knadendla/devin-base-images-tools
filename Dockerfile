@@ -77,3 +77,26 @@ WORKDIR /opt/devin-tools/platform
 RUN --mount=type=secret,id=org_token,env=ORG_TOKEN bash ../install-tools.sh
 RUN --network=none python3.12 ../verify_tools.py mise.toml
 WORKDIR /workspace
+
+# Keep the Playwright package and preinstalled browser versions aligned.
+FROM mcr.microsoft.com/playwright:v1.65.2-noble AS testing
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3.12 \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /workspace /opt/devin-tools/testing \
+    && chown -R pwuser:pwuser /workspace /opt/devin-tools
+USER pwuser
+ENV HOME=/home/pwuser
+ENV PATH="/home/pwuser/.local/bin:/home/pwuser/.local/share/mise/shims:${PATH}" \
+    MISE_AUTO_INSTALL=false \
+    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+RUN curl --fail --silent --show-error --location https://mise.run | MISE_VERSION=2026.11.8 sh
+COPY --chown=pwuser:pwuser .devin/install-tools.sh .devin/verify_tools.py /opt/devin-tools/
+COPY --chown=pwuser:pwuser .devin/testing/mise.toml .devin/testing/smoke.cjs /opt/devin-tools/testing/
+WORKDIR /opt/devin-tools/testing
+RUN --mount=type=secret,id=org_token,env=ORG_TOKEN bash ../install-tools.sh
+RUN --network=none python3.12 ../verify_tools.py mise.toml
+WORKDIR /workspace
+CMD ["bash"]

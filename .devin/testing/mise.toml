@@ -1,0 +1,5 @@
+[tools]
+node = "22"
+"npm:corepack" = "0.34.7"
+"npm:@playwright/test" = "1.65.2"
+jq = "1.8.1"
