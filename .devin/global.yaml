@@ -1,8 +1,8 @@
-# Manual Devin blueprint template: loads all four prebuilt images.
+# Manual Devin blueprint template: loads all seven prebuilt images.
 initialize: |
   set -euo pipefail
   docker version
-  for group in java node go testing; do
+  for group in java python node go dotnet platform testing; do
     key=$(printf '%s' "$group" | tr '[:lower:]' '[:upper:]')
     image_variable="DEVIN_${key}_IMAGE"
     archive_variable="FILE_${key}_IMAGE_TAR_GZ"
@@ -27,18 +27,21 @@ initialize: |
 knowledge:
   - name: global-tool-images
     contents: |
-      All four prebuilt Ubuntu 24.04 images are loaded: Java 21/Maven 3.9.1,
-      Node.js 22/npm/Yarn, Go 1.25, plus a Playwright 1.65.2 Chromium image
-      for browser and HTTP API testing. Tools run inside their corresponding containers.
+      All seven prebuilt Ubuntu 24.04 images are loaded: Java 21/Maven 3.9.1,
+      Python 3.13, Node.js 22/npm/Yarn, Go 1.25, .NET SDK 11, platform clients
+      (AWS CLI, Terraform, Helm, kubectl, jq), plus a Playwright 1.65.2 Chromium
+      image for browser and HTTP API testing. Tools run inside their corresponding containers.
       Default registry prefix: ghcr.io/knadendla/devin-base-images-tools.
       Default tag: noble-2026-12-25. Pin approved images through DEVIN_JAVA_IMAGE,
-      DEVIN_NODE_IMAGE, DEVIN_GO_IMAGE and DEVIN_TESTING_IMAGE. Testing uses the tag
+      DEVIN_PYTHON_IMAGE, DEVIN_NODE_IMAGE, DEVIN_GO_IMAGE, DEVIN_DOTNET_IMAGE,
+      DEVIN_PLATFORM_IMAGE and DEVIN_TESTING_IMAGE. Testing uses the tag
       playwright-1.65.2-noble. For offline preparation, attach the matching
-      java-image.tar.gz, node-image.tar.gz, go-image.tar.gz and testing-image.tar.gz files.
+      java-image.tar.gz, python-image.tar.gz, node-image.tar.gz, go-image.tar.gz,
+      dotnet-image.tar.gz, platform-image.tar.gz and testing-image.tar.gz files.
       Run builds with docker run and mount the project at /workspace.
       Cache project dependencies before offline use.
       Configure private registry authentication separately using injected secrets.
       Use --init --shm-size=1g for browser test containers. Keep the project's
       @playwright/test version aligned with the testing image's browsers.
-      This global option uses space for all four images. Use an individual template
+      This global option uses space for all seven images. Use an individual template
       when only one tool group is needed. The global template does not build an image.

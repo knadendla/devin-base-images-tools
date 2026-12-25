@@ -21,7 +21,7 @@ initialize: |
   fi
   group=$1
   case "$group" in
-    java|node|go|testing) ;;
+    java|node|go|python|dotnet|platform|testing) ;;
     *) echo "Unsupported tool group: $group" >&2; exit 2 ;;
   esac
   root=$(git rev-parse --show-toplevel)
@@ -66,6 +66,7 @@ initialize: |
     --env "MISE_GLOBAL_CONFIG_FILE=/opt/devin-tools/$group/mise.toml" \
     --env MISE_TRUSTED_CONFIG_PATHS=/opt/devin-tools --env MISE_AUTO_INSTALL=false \
     --env "COREPACK_HOME=$image_home/.cache/node/corepack" --env COREPACK_ENABLE_NETWORK=0 \
+    --env DOTNET_CLI_HOME=/cache/home --env NUGET_PACKAGES=/cache/nuget \
     --env GOPATH=/cache/go --env GOCACHE=/cache/go-build --env GOTOOLCHAIN=local \
     --env 'MAVEN_OPTS=-Duser.home=/cache/home -Dmaven.repo.local=/cache/m2' \
     "$image" "${tools[@]}" -- bash -euc \
@@ -97,7 +98,7 @@ knowledge:
         developer-tools java src/cart java@openjdk-21 maven@3.9.1 -- mvn test
         developer-tools node src/checkout node@22 -- yarn build
         developer-tools go src/catalog go@1.25 -- go build ./...
-      Groups: java, node, go and testing. Explicit tool versions
+      Groups: java, node, go, python, dotnet, platform and testing. Explicit tool versions
       must already be installed in the selected image. No tool or image auto-install runs.
       DEVIN_<GROUP>_IMAGE overrides the corresponding image reference; prefer digests.
       The command selects the image manifest before entering the working directory.

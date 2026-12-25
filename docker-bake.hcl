@@ -7,7 +7,7 @@ variable "IMAGE_PREFIX" {
 }
 
 group "default" {
-  targets = ["java", "node", "go", "testing"]
+  targets = ["java", "python", "node", "go", "dotnet", "platform", "testing"]
 }
 
 target "common" {
@@ -22,6 +22,12 @@ target "java" {
   tags     = ["${IMAGE_PREFIX}/java:${TAG}"]
 }
 
+target "python" {
+  inherits = ["common"]
+  target   = "python"
+  tags     = ["${IMAGE_PREFIX}/python:${TAG}"]
+}
+
 target "node" {
   inherits = ["common"]
   target   = "node"
@@ -32,6 +38,18 @@ target "go" {
   inherits = ["common"]
   target   = "go"
   tags     = ["${IMAGE_PREFIX}/go:${TAG}"]
+}
+
+target "dotnet" {
+  inherits = ["common"]
+  target   = "dotnet"
+  tags     = ["${IMAGE_PREFIX}/dotnet:${TAG}"]
+}
+
+target "platform" {
+  inherits = ["common"]
+  target   = "platform"
+  tags     = ["${IMAGE_PREFIX}/platform:${TAG}"]
 }
 
 target "testing" {

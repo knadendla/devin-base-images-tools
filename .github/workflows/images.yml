@@ -22,7 +22,7 @@ on:
         description: Image to build
         type: choice
         default: all
-        options: [all, java, node, go, testing]
+        options: [all, java, python, node, go, dotnet, platform, testing]
 
 permissions:
   contents: read

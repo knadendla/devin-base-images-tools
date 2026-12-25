@@ -3,7 +3,7 @@
 # - Minimized Ubuntu 24.04 base; one tool version per image; no Python.
 # - Tools are installed by mise in a builder stage. Runtime images copy only the
 #   installed tools; a small script stands in for `mise exec`/`mise which`
-#   (the mise binary alone is ~150 MB). curl and xz stay in the builder.
+#   (the mise binary alone is ~150 MB). curl, xz and unzip stay in the builder.
 # - Only the Go image has a C compiler (cgo); LTO and sanitizer files are removed.
 # - verify-tools.sh checks every image offline before it can be published.
 
@@ -19,7 +19,7 @@ RUN apt-get update \
 # ---------- builders (never shipped) ----------
 FROM os AS builder
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl xz-utils \
+    && apt-get install -y --no-install-recommends curl xz-utils unzip \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --uid 1000 --shell /bin/bash developer \
     && chown developer:developer /opt/devin-tools
@@ -35,6 +35,11 @@ COPY --chown=developer:developer .devin/java/mise.toml /opt/devin-tools/java/mis
 WORKDIR /opt/devin-tools/java
 RUN --mount=type=secret,id=org_token,env=ORG_TOKEN bash ../install-tools.sh
 
+FROM builder AS python-tools
+COPY --chown=developer:developer .devin/python/mise.toml /opt/devin-tools/python/mise.toml
+WORKDIR /opt/devin-tools/python
+RUN --mount=type=secret,id=org_token,env=ORG_TOKEN bash ../install-tools.sh
+
 FROM builder AS node-tools
 COPY --chown=developer:developer .devin/node/mise.toml /opt/devin-tools/node/mise.toml
 WORKDIR /opt/devin-tools/node
@@ -43,6 +48,16 @@ RUN --mount=type=secret,id=org_token,env=ORG_TOKEN bash ../install-tools.sh
 FROM builder AS go-tools
 COPY --chown=developer:developer .devin/go/mise.toml /opt/devin-tools/go/mise.toml
 WORKDIR /opt/devin-tools/go
+RUN --mount=type=secret,id=org_token,env=ORG_TOKEN bash ../install-tools.sh
+
+FROM builder AS dotnet-tools
+COPY --chown=developer:developer .devin/dotnet/mise.toml /opt/devin-tools/dotnet/mise.toml
+WORKDIR /opt/devin-tools/dotnet
+RUN --mount=type=secret,id=org_token,env=ORG_TOKEN bash ../install-tools.sh
+
+FROM builder AS platform-tools
+COPY --chown=developer:developer .devin/platform/mise.toml /opt/devin-tools/platform/mise.toml
+WORKDIR /opt/devin-tools/platform
 RUN --mount=type=secret,id=org_token,env=ORG_TOKEN bash ../install-tools.sh
 
 FROM os AS testing-builder
@@ -69,7 +84,9 @@ RUN useradd --create-home --uid 1000 --shell /bin/bash developer \
     && chown developer:developer /workspace /opt/devin-tools
 ENV HOME=/home/developer
 ENV PATH="/opt/devin-tools/runtime:/opt/devin-tools/bin:${PATH}" \
-    MISE_AUTO_INSTALL=false
+    MISE_AUTO_INSTALL=false \
+    DOTNET_CLI_TELEMETRY_OPTOUT=1 \
+    DOTNET_NOLOGO=1
 CMD ["bash"]
 
 FROM runtime AS java
@@ -77,6 +94,13 @@ COPY --from=java-tools --chown=developer:developer /home/developer/.local/share/
 COPY --from=java-tools --chown=developer:developer /opt/devin-tools /opt/devin-tools
 USER developer
 RUN --network=none bash /opt/devin-tools/verify-tools.sh /opt/devin-tools/java/mise.toml
+WORKDIR /workspace
+
+FROM runtime AS python
+COPY --from=python-tools --chown=developer:developer /home/developer/.local/share/mise /home/developer/.local/share/mise
+COPY --from=python-tools --chown=developer:developer /opt/devin-tools /opt/devin-tools
+USER developer
+RUN --network=none bash /opt/devin-tools/verify-tools.sh /opt/devin-tools/python/mise.toml
 WORKDIR /workspace
 
 FROM runtime AS node
@@ -100,6 +124,24 @@ COPY --from=go-tools --chown=developer:developer /home/developer/.local/share/mi
 COPY --from=go-tools --chown=developer:developer /opt/devin-tools /opt/devin-tools
 USER developer
 RUN --network=none bash /opt/devin-tools/verify-tools.sh /opt/devin-tools/go/mise.toml
+WORKDIR /workspace
+
+# .NET needs ICU at runtime.
+FROM runtime AS dotnet
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libicu74 \
+    && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /var/log/*
+COPY --from=dotnet-tools --chown=developer:developer /home/developer/.local/share/mise /home/developer/.local/share/mise
+COPY --from=dotnet-tools --chown=developer:developer /opt/devin-tools /opt/devin-tools
+USER developer
+RUN --network=none bash /opt/devin-tools/verify-tools.sh /opt/devin-tools/dotnet/mise.toml
+WORKDIR /workspace
+
+FROM runtime AS platform
+COPY --from=platform-tools --chown=developer:developer /home/developer/.local/share/mise /home/developer/.local/share/mise
+COPY --from=platform-tools --chown=developer:developer /opt/devin-tools /opt/devin-tools
+USER developer
+RUN --network=none bash /opt/devin-tools/verify-tools.sh /opt/devin-tools/platform/mise.toml
 WORKDIR /workspace
 
 # Playwright with Chromium's headless shell only; the env-tests use only Chromium.

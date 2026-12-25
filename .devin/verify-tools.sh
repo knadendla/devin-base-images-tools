@@ -35,6 +35,12 @@ check() {
     npm:corepack) command=(corepack --version) ;;
     npm:@playwright/test) command=(playwright --version) ;;
     jq) command=(jq --version) ;;
+    python) command=(python --version) ;;
+    dotnet) command=(dotnet --version) ;;
+    awscli) command=(aws --version) ;;
+    terraform) command=(terraform version) ;;
+    helm) command=(helm version --short) ;;
+    kubectl) command=(kubectl version --client=true --output=json) ;;
     *) fail "no check defined for $tool" ;;
   esac
   output=$(run mise exec "$tool@$version" -- "${command[@]}")

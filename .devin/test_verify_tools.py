@@ -10,7 +10,7 @@ import unittest
 
 HERE = Path(__file__).parent
 VERIFIER = HERE / "verify-tools.sh"
-GROUPS = ("java", "node", "go", "testing")
+GROUPS = ("java", "python", "node", "go", "dotnet", "platform", "testing")
 
 # Stands in for mise: logs each call and prints the version the call asked for.
 FAKE_MISE = r"""#!/usr/bin/env bash
@@ -66,6 +66,12 @@ class VerifyToolsTest(unittest.TestCase):
             "exec go@1.25 -- go version",
             "exec npm:@playwright/test@1.65.2 -- playwright --version",
             "exec jq@1.8.1 -- jq --version",
+            "exec python@3.13 -- python --version",
+            "exec dotnet@11.0.101 -- dotnet --version",
+            "exec awscli@2 -- aws --version",
+            "exec terraform@1.14 -- terraform version",
+            "exec helm@3.19 -- helm version --short",
+            "exec kubectl@1.34 -- kubectl version --client=true --output=json",
             f"exec -- node {HERE / 'testing' / 'smoke.cjs'}",
         ):
             self.assertIn(expected, calls)
@@ -145,7 +151,7 @@ class VerifyToolsTest(unittest.TestCase):
         self.assertIn("pull " + override, calls)
 
         log.write_text("")
-        environment["FAIL_IMAGE"] = "ghcr.io/knadendla/devin-base-images-tools/node:noble-2026-12-25"
+        environment["FAIL_IMAGE"] = "ghcr.io/knadendla/devin-base-images-tools/python:noble-2026-12-25"
         result = subprocess.run(["bash", "-euc", script], cwd=self.scratch, env=environment)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(sum(call.startswith("run ") for call in log.read_text().splitlines()), 2)
