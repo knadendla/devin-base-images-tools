@@ -3,6 +3,7 @@
 !.devin/
 !.devin/install-tools.sh
 !.devin/verify_tools.py
+!.devin/mise-runtime.sh
 !.devin/*/
 !.devin/*/mise.toml
 !.devin/testing/smoke.cjs
