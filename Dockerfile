@@ -42,6 +42,11 @@ RUN --network=none python3.12 ../verify_tools.py mise.toml
 WORKDIR /workspace
 
 FROM compiler AS node
+USER root
+# Node 26's Linux binary links libatomic.so.1.
+RUN dnf install -y --setopt=install_weak_deps=False libatomic \
+    && dnf clean all
+USER developer
 COPY --chown=developer:developer .devin/node/mise.toml /opt/devin-tools/node/mise.toml
 WORKDIR /opt/devin-tools/node
 RUN --mount=type=secret,id=org_token,env=ORG_TOKEN bash ../install-tools.sh
