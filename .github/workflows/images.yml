@@ -90,8 +90,8 @@ jobs:
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          repository=$(printf '%s' "$REPOSITORY" | tr '[:upper:]' '[:lower:]')
-          baseline=$(IMAGE_PREFIX="ghcr.io/$repository" docker buildx bake "$GROUP" --print \
+          image_namespace=$(printf '%s' "$REPOSITORY" | tr '[:upper:]' '[:lower:]')
+          baseline=$(IMAGE_PREFIX="ghcr.io/$image_namespace" docker buildx bake "$GROUP" --print \
             | jq -r --arg group "$GROUP" '.target[$group].tags[0]')
           release="${baseline%:*}:sha-${GITHUB_SHA:0:12}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           echo "baseline=$baseline" >> "$GITHUB_OUTPUT"
