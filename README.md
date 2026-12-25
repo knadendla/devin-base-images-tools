@@ -8,15 +8,12 @@ inherits another language image.
 
 | Build target | Default image | Installed tools |
 | --- | --- | --- |
-| `java` | `ghcr.io/knadendla/devin-base-images-tools/java:ubi9-2026-12-25` | OpenJDK 21 (no jmods/src.zip); Maven 3.9.1 |
-| `python` | `ghcr.io/knadendla/devin-base-images-tools/python:ubi9-2026-12-25` | Python 3.13 |
-| `node` | `ghcr.io/knadendla/devin-base-images-tools/node:ubi9-2026-12-25` | Node.js 22 with npm; Corepack 0.34.7; cached Yarn 4.11.0 |
-| `go` | `ghcr.io/knadendla/devin-base-images-tools/go:ubi9-2026-12-25` | Go 1.25; gcc for cgo |
-| `dotnet` | `ghcr.io/knadendla/devin-base-images-tools/dotnet:ubi9-2026-12-25` | .NET SDK 11.0.101 |
-| `platform` | `ghcr.io/knadendla/devin-base-images-tools/platform:ubi9-2026-12-25` | AWS CLI 2; Terraform 1.14; Helm 3.19; kubectl 1.34; jq 1.8.1 |
+| `java` | `ghcr.io/knadendla/devin-base-images-tools/java:noble-2026-12-25` | OpenJDK 21 (no jmods/src.zip); Maven 3.9.1 |
+| `node` | `ghcr.io/knadendla/devin-base-images-tools/node:noble-2026-12-25` | Node.js 22 with npm; Corepack 0.34.7; cached Yarn 4.11.0 |
+| `go` | `ghcr.io/knadendla/devin-base-images-tools/go:noble-2026-12-25` | Go 1.25; gcc for cgo |
 | `testing` | `ghcr.io/knadendla/devin-base-images-tools/testing:playwright-1.65.2-noble` | Playwright 1.65.2; Chromium headless shell; HTTP API tests; Node.js 22; npm/Yarn; curl/jq |
 
-Every image includes Python 3.12 for the verifier. mise installs tools in a builder
+Images contain no Python; `verify-tools.sh` checks them. mise installs tools in a builder
 stage only; images ship `.devin/mise-runtime.sh` as `mise`, which runs
 `mise exec tool@version -- command` for preinstalled versions and never installs.
 curl, xz and unzip stay in the builder. The testing image drops Mesa/LLVM, CJK/emoji
@@ -29,34 +26,29 @@ or tool costs size: check `docker image inspect --format '{{.Size}}'` against th
 ## Files
 
 ```text
-Dockerfile                         seven Ubuntu 24.04 targets
+Dockerfile                         four Ubuntu 24.04 targets
 docker-bake.hcl                    image names, tags, architecture and build groups
 .dockerignore                     only build inputs enter the build context
 .devin/
   organization.yaml               shared developer-tools command; projects select images
-  global.yaml                     manual blueprint loading all seven images
+  global.yaml                     manual blueprint loading all four images
   java.yaml                       manual Java blueprint template
-  python.yaml                     manual Python blueprint template
   node.yaml                       manual Node/npm/Yarn blueprint template
   go.yaml                         manual Go blueprint template
-  dotnet.yaml                     manual .NET blueprint template
-  platform.yaml                   manual platform blueprint template
   testing.yaml                    manual browser/API testing blueprint template
   java/mise.toml                   Java image's tool versions
-  python/mise.toml                 Python image's tool versions
   node/mise.toml                   Node image's tool versions
   go/mise.toml                     Go image's tool versions
-  dotnet/mise.toml                 .NET image's tool versions
-  platform/mise.toml               Platform image's tool versions
   testing/mise.toml                Playwright, Node.js and API utility versions
   testing/smoke.cjs                offline browser and HTTP API self-check
   install-tools.sh                installs only the selected image's manifest
-  verify_tools.py                 real tool checks, with auto-install disabled
-  test_verify_tools.py            local verifier tests
+  mise-runtime.sh                 runtime `mise exec`/`mise which` shipped in each image
+  verify-tools.sh                 real tool checks, with auto-install disabled
+  test_*.py                       local tests for the scripts and templates
 ```
 
-Edit `.devin/<group>/mise.toml` for that image's versions. The first requested
-version is the default. Prefixes such as `3.14` resolve to the latest matching
+Edit `.devin/<group>/mise.toml` for that image's versions: one quoted version per
+tool (`verify-tools.sh` rejects lists). Prefixes such as `3.14` resolve to the latest matching
 patch at preparation time; the resulting image keeps those installations.
 Resolved versions are recorded at `/opt/devin-tools/<group>/installed-tools.json`.
 Use a new image tag when updating a published tool baseline.
@@ -66,9 +58,9 @@ Use a new image tag when updating a published tool baseline.
 Repository: [knadendla/devin-base-images-tools](https://github.com/knadendla/devin-base-images-tools).
 The workflow is `.github/workflows/images.yml`.
 
-- Pull requests check configuration and build all seven images, without publishing.
-- Changes to build inputs on `main` build and publish all seven images.
-- Actions > Tool images > Run workflow lets you select one image or all seven.
+- Pull requests check configuration and build all four images, without publishing.
+- Changes to build inputs on `main` build and publish all four images.
+- Actions > Tool images > Run workflow lets you select one image or all four.
   Manual runs publish only when run from the repository's default branch.
 - Each image uses a separate GitHub Actions cache scope. Unchanged installation
   layers are reused. The image is loaded and verified without networking before publishing.
@@ -79,8 +71,9 @@ The workflow is `.github/workflows/images.yml`.
 Images publish under `ghcr.io/knadendla/devin-base-images-tools/<group>` with:
 
 - A unique `sha-<commit>-<run-id>-<attempt>` tag retained for that build.
-- The baseline alias from `docker-bake.hcl`: `ubi9-2026-12-25` for the six UBI 9
-  images, and `playwright-1.65.2-noble` for testing.
+- The baseline alias from `docker-bake.hcl`: `noble-2026-12-25` for java, node and go,
+  and `playwright-1.65.2-noble` for testing. Older `ubi9-2026-12-25` tags remain in
+  GHCR but are no longer updated.
   This alias moves when a new build publishes; use a digest to freeze an environment.
 
 Every published image's job summary gives the exact digest reference to set in
@@ -106,7 +99,7 @@ Run from this folder with Docker Engine/Desktop and Buildx available:
 # Build one image.
 docker buildx bake java --load
 
-# Build all seven independent images.
+# Build all four independent images.
 docker buildx bake --load
 
 # Print the build plan without building or accessing the daemon.
@@ -127,12 +120,12 @@ Application source is not part of these images.
 Check and use the resulting Java image:
 
 ```bash
-docker run --rm --network none ghcr.io/knadendla/devin-base-images-tools/java:ubi9-2026-12-25 \
-  python3.12 /opt/devin-tools/verify_tools.py /opt/devin-tools/java/mise.toml
+docker run --rm --network none ghcr.io/knadendla/devin-base-images-tools/java:noble-2026-12-25 \
+  bash /opt/devin-tools/verify-tools.sh /opt/devin-tools/java/mise.toml
 
 docker run --rm --network none \
   --mount type=bind,source="$PWD",target=/workspace \
-  ghcr.io/knadendla/devin-base-images-tools/java:ubi9-2026-12-25 \
+  ghcr.io/knadendla/devin-base-images-tools/java:noble-2026-12-25 \
   mise exec java@openjdk-21 -- java -version
 
 docker image ls --filter 'reference=ghcr.io/knadendla/devin-base-images-tools/*'
@@ -157,7 +150,7 @@ See [Playwright Docker support](https://playwright.dev/docs/docker).
 docker buildx bake testing --load
 docker run --rm --init --shm-size=1g --network none \
   ghcr.io/knadendla/devin-base-images-tools/testing:playwright-1.65.2-noble \
-  python3.12 /opt/devin-tools/verify_tools.py /opt/devin-tools/testing/mise.toml
+  bash /opt/devin-tools/verify-tools.sh /opt/devin-tools/testing/mise.toml
 ```
 
 That check launches Chromium, verifies a page interaction, and uses
@@ -201,16 +194,16 @@ not tests against a separate running application.
 Save on the connected builder, transfer the archive, then load it on the target:
 
 ```bash
-docker save ghcr.io/knadendla/devin-base-images-tools/java:ubi9-2026-12-25 | gzip > java-image.tar.gz
+docker save ghcr.io/knadendla/devin-base-images-tools/java:noble-2026-12-25 | gzip > java-image.tar.gz
 
 # On the target machine:
 docker load --input java-image.tar.gz
-docker run --rm --network none ghcr.io/knadendla/devin-base-images-tools/java:ubi9-2026-12-25 \
+docker run --rm --network none ghcr.io/knadendla/devin-base-images-tools/java:noble-2026-12-25 \
   mise exec java@openjdk-21 -- java -version
 ```
 
-Use `python-image.tar.gz`, `node-image.tar.gz`, `go-image.tar.gz`, `dotnet-image.tar.gz`,
-`platform-image.tar.gz` or `testing-image.tar.gz` for the corresponding images. Transfer only what
+Use `node-image.tar.gz`, `go-image.tar.gz` or `testing-image.tar.gz` for the
+corresponding images. Transfer only what
 the project needs. With no connected builder or supplied image archive, missing
 tools cannot be downloaded in a fully offline environment.
 
@@ -241,18 +234,17 @@ preserves caller ownership and caches under `~/.cache/developer-tools/<group>/`.
 `--docker` is for trusted integration tests on a Linux host with a local Docker
 socket. Prepare project dependencies and service images before offline testing.
 
-`global.yaml` is the optional alternative for preloading all seven images. It
+`global.yaml` is the optional alternative for preloading all four images. It
 does not inherit or install `organization.yaml`. To use both, merge their
 `initialize` commands and `knowledge` entries into the organization editor.
 Loading all images there consumes their combined storage for every project.
 
 The tools run in containers inside Devin. They do not replace Devin's VM base
-image, and they are not installed on the host. Choose one of the seven individual
-templates in `.devin/`: `java.yaml`, `python.yaml`, `node.yaml`, `go.yaml`,
-`dotnet.yaml`, `platform.yaml` and `testing.yaml`. Use `global.yaml` for all seven.
-The global template loads the same seven images and uses the same per-image
-overrides and archive attachments; it does not create a combined Docker image.
-Every image includes Git.
+image, and they are not installed on the host. Choose one of the four individual
+templates in `.devin/`: `java.yaml`, `node.yaml`, `go.yaml` and `testing.yaml`.
+Use `global.yaml` for all four. The global template loads the same four images and
+uses the same per-image overrides and archive attachments; it does not create a
+combined Docker image. Images do not include Git.
 
 For manual organization setup:
 
@@ -287,16 +279,15 @@ the template requests.
 
 For an internal registry, publish the completed image there through your normal
 release process and set `DEVIN_JAVA_IMAGE` to its approved reference, for example
-`registry.example.com/team/devin-tools-java:ubi9-2026-12-25`. Other groups use
-`DEVIN_PYTHON_IMAGE`, `DEVIN_NODE_IMAGE`, `DEVIN_GO_IMAGE`, `DEVIN_DOTNET_IMAGE` and
-`DEVIN_PLATFORM_IMAGE`. Testing uses `DEVIN_TESTING_IMAGE` and
+`registry.example.com/team/devin-tools-java:noble-2026-12-25`. Other groups use
+`DEVIN_NODE_IMAGE` and `DEVIN_GO_IMAGE`. Testing uses `DEVIN_TESTING_IMAGE` and
 `FILE_TESTING_IMAGE_TAR_GZ` for an attached `testing-image.tar.gz` archive.
 Authenticate Docker separately using injected credentials.
 The GitHub Actions workflow publishes to GHCR; external registry credentials are not configured by this setup.
 
 All selected images still occupy disk space in Devin's single Linux snapshot.
-Selecting all seven does not shrink that snapshot; choose the required groups.
-The testing image also stores three browser engines, so omit it when browsers are not needed.
+Selecting all four does not shrink that snapshot; choose the required groups.
+The testing image also stores Chromium, so omit it when browsers are not needed.
 The existing application blueprints still use host toolchains. Update their
 commands to run in the selected containers before switching those applications;
 this project does not modify the three application repositories.
@@ -315,7 +306,7 @@ injected it into the builder's environment, a private-artifact build can use:
 ```bash
 docker buildx build --target java --platform linux/amd64 \
   --secret id=org_token,env=ORG_TOKEN \
-  --tag ghcr.io/knadendla/devin-base-images-tools/java:ubi9-2026-12-25 --load .
+  --tag ghcr.io/knadendla/devin-base-images-tools/java:noble-2026-12-25 --load .
 ```
 
 Keep credentials out of Docker `ARG`/`ENV`, committed files and generated config
@@ -326,9 +317,8 @@ cloud/package credentials must also be injected separately.
 ## Offline application dependencies
 
 These images contain SDKs and tools, not every project's dependencies. Prepare
-Maven/Gradle packages and wrapper distributions, Node lockfile dependencies,
-Python wheels, Go modules, NuGet packages, Terraform providers/modules and Helm
-charts before disconnecting. Keep those caches accessible at the paths used by
+Maven packages and wrapper distributions, Node lockfile dependencies and Go
+modules before disconnecting. Keep those caches accessible at the paths used by
 the container's build user. Test the real project with networking disabled.
 
 Upstream `openjdk-*` builds stop receiving updates after their release window;
@@ -338,7 +328,7 @@ switch the vendor if continuing patches are needed. See [mise Java](https://mise
 
 ```bash
 python3 -m unittest discover -s .devin -p 'test_*.py' -v
-bash -n .devin/install-tools.sh
+bash -n .devin/install-tools.sh .devin/verify-tools.sh .devin/mise-runtime.sh
 docker buildx bake --print
 ```
 

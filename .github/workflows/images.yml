@@ -22,13 +22,13 @@ on:
         description: Image to build
         type: choice
         default: all
-        options: [all, java, python, node, go, dotnet, platform, testing]
+        options: [all, java, node, go, testing]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ubi9-images-${{ github.event.pull_request.number || github.ref }}
+  group: tool-images-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -45,10 +45,10 @@ jobs:
         run: |
           docker run --rm --volume "$PWD:/repo:ro" --workdir /repo \
             rhysd/actionlint:1.7.9 .github/workflows/images.yml
-      - name: Check Python, shell and verifier tests
+      - name: Check shell scripts and their tests
         run: |
           python3 -m compileall -q .devin
-          bash -n .devin/install-tools.sh
+          bash -n .devin/install-tools.sh .devin/verify-tools.sh .devin/mise-runtime.sh
           python3 -m unittest discover -s .devin -p 'test_*.py' -v
       - name: Select image targets
         id: plan
@@ -115,14 +115,14 @@ jobs:
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
           secret-envs: ${{ github.event_name != 'pull_request' && secrets.ORG_TOKEN != '' && 'org_token=ORG_TOKEN' || '' }}
-          cache-from: type=gha,scope=ubi9-${{ matrix.group }}
-          cache-to: type=gha,mode=max,scope=ubi9-${{ matrix.group }}
+          cache-from: type=gha,scope=noble-${{ matrix.group }}
+          cache-to: type=gha,mode=max,scope=noble-${{ matrix.group }}
       - name: Verify the loaded image without networking
         env:
           IMAGE: ${{ steps.names.outputs.release }}
         run: |
           docker run --rm --init --shm-size=1g --network none "$IMAGE" \
-            python3.12 /opt/devin-tools/verify_tools.py "/opt/devin-tools/$GROUP/mise.toml"
+            bash /opt/devin-tools/verify-tools.sh "/opt/devin-tools/$GROUP/mise.toml"
       - name: Scan fixable CVEs
         env:
           IMAGE: ${{ steps.names.outputs.release }}

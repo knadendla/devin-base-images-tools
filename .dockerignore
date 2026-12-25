@@ -2,7 +2,7 @@
 !Dockerfile
 !.devin/
 !.devin/install-tools.sh
-!.devin/verify_tools.py
+!.devin/verify-tools.sh
 !.devin/mise-runtime.sh
 !.devin/*/
 !.devin/*/mise.toml

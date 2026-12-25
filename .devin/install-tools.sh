@@ -29,11 +29,7 @@ mise ls --installed --json > installed-tools.json
   echo "installs=$HOME/.local/share/mise/installs"
   # Later manifest entries take precedence, as with mise (npm:corepack over Node's own).
   printf 'export PATH=%q:"$PATH"\n' "$(mise bin-paths | tac | paste -sd: -)"
-  mise env --json | python3.12 -c '
-import json, shlex, sys
-for name, value in json.load(sys.stdin).items():
-    if name != "PATH":
-        print(f"export {name}={shlex.quote(value)}")'
+  mise env --shell bash | { grep -v '^export PATH=' || true; }
 } > "$root/env.sh"
 
 # Remove files no build needs, to keep the image small.

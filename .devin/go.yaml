@@ -1,7 +1,7 @@
 # Manual Devin blueprint template: paste into the editor or copy to .devin/blueprint.yaml.
 initialize: |
   set -euo pipefail
-  image="${DEVIN_GO_IMAGE:-ghcr.io/knadendla/devin-base-images-tools/go:ubi9-2026-12-25}"
+  image="${DEVIN_GO_IMAGE:-ghcr.io/knadendla/devin-base-images-tools/go:noble-2026-12-25}"
   archive="${FILE_GO_IMAGE_TAR_GZ:-}"
   if [ -n "$archive" ]; then
     docker load --input "$archive"
@@ -10,13 +10,13 @@ initialize: |
     docker pull "$image"
   fi
   docker run --rm --network none "$image" \
-    python3.12 /opt/devin-tools/verify_tools.py /opt/devin-tools/go/mise.toml
+    bash /opt/devin-tools/verify-tools.sh /opt/devin-tools/go/mise.toml
 
 knowledge:
   - name: go-image
     contents: |
       Go 1.25 with gcc for cgo. Cache modules before offline builds.
-      Default image: ghcr.io/knadendla/devin-base-images-tools/go:ubi9-2026-12-25.
+      Default image: ghcr.io/knadendla/devin-base-images-tools/go:noble-2026-12-25.
       Override the registry reference using DEVIN_GO_IMAGE.
       For offline setup, attach go-image.tar.gz in this blueprint's editor.
       The archive must contain the image reference selected above.

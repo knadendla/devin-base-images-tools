@@ -10,7 +10,7 @@ initialize: |
     docker pull "$image"
   fi
   docker run --rm --init --shm-size=1g --network none "$image" \
-    python3.12 /opt/devin-tools/verify_tools.py /opt/devin-tools/testing/mise.toml
+    bash /opt/devin-tools/verify-tools.sh /opt/devin-tools/testing/mise.toml
 
 knowledge:
   - name: testing-image
